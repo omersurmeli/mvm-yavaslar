@@ -51,3 +51,15 @@
 .footer-categories a{color:#dceae3;font-size:11px;text-decoration:none}
 .footer-categories a:hover{text-decoration:underline;color:#fff}
 @media(max-width:650px){.footer-categories{gap:9px 14px;padding:18px 0}.footer-categories a{font-size:12px;line-height:1.4}.paint-add-list{min-height:44px;font-size:12px}}
+
+/* 2026-12-25: WCAG AA contrast improvements, existing layout unchanged */
+:root{--muted:#4c5c53}
+.hero-location,.hero-copy>p:not(.eyebrow),.hero-stamp>span:first-child{color:#46594c}
+.top-separator,.search svg{color:#526458}
+.product-brand,.campaign-note,.segmented button:not(.active),.field>span>small,.input-unit b,.paint-form>.text-link,.brand-card small{color:#4c5c53}
+.result-label,.result-area,.result-metrics dt,.paint-total small,.result-note{color:#40573d}
+.paint-add-list{color:#174e36;background:#fff;border-color:#52705c}
+.paint-add-list:hover{color:#103b2a;background:#dcebdc}
+.footer-top>p span,.footer-bottom,.footer-categories a{color:#40554a}
+.footer-categories{border-color:#dce5df}
+.footer-categories a:hover{color:#103b2a;text-decoration:underline}
