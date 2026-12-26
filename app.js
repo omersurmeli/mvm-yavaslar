@@ -7,7 +7,7 @@
   const money = value => new Intl.NumberFormat('tr-TR', {style:'currency',currency:'TRY',maximumFractionDigits:2}).format(value);
   const wa = text => 'tel:+902422272575';
   const params = new URLSearchParams(location.search);
-  const catalog=window.MVM_CATALOG;
+  const catalog=window.MVM_CATALOG,request=window.MVM_REQUEST;
   const storage=()=>{try{return window.localStorage;}catch{return null;}};
   let compared=catalog.readComparison(storage(),products);
   $('year').textContent = new Date().getFullYear();
@@ -20,28 +20,29 @@
 
   let toastTimer;
   function toast(message) {clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
-  const storageKey='mvm-request-list-v2';
-  function readList() {try {const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');return Array.isArray(saved)?saved.filter(row=>row&&products.some(p=>p.id===row.id)&&Number.isInteger(row.quantity)&&row.quantity>0&&row.quantity<=999):[];}catch{return [];}}
-  let list=readList();
-  function saveList(){try{localStorage.setItem(storageKey,JSON.stringify(list));}catch{}updateCount();updateList();}
-  function updateCount(){const count=list.reduce((sum,row)=>sum+row.quantity,0);$('list-count').textContent=count;$('mobile-count').textContent=count;$('list-trigger').setAttribute('aria-label',`Talep listem, ${count} adet ürün`);}
-  function addProduct(id, amount=1){const p=products.find(item=>item.id===id);if(!p)return;const row=list.find(item=>item.id===id);if(row)row.quantity=Math.min(999,row.quantity+amount);else list.push({id,quantity:amount});saveList();toast(`${p.name} talep listenize eklendi.`);}
-  function listText(){const rows=list.map(row=>{const p=products.find(item=>item.id===row.id);return `• ${p.name} (${p.pack}) — ${row.quantity} adet`;});const note=$('list-note').value.trim();return 'MVM Yavaşlar – Talep listesi\n'+rows.join('\n')+(note?'\n\nNot: '+note:'')+'\n\nGüncel stok ve fiyat bilgisi için mağazayı arayın: 0242 227 25 75';}
+  const storageKey=request.storageKey;
+  const readList=()=>request.read(storage(),products);
+  let list=readList(),requestMeta=request.readMeta(storage());
+  $('list-note').value=requestMeta.note;
+  function saveList(){request.save(storage(),list,products);updateCount();updateList();}
+  function updateCount(){const count=request.summary(list).quantity;$('list-count').textContent=count;$('mobile-count').textContent=count;$('list-trigger').setAttribute('aria-label',`Talep listem, ${count} adet ürün`);}
+  function addProduct(id, amount=1){const p=products.find(item=>item.id===id);if(!p)return;if(amount+(list.find(row=>row.id===id)?.quantity||0)>999){toast('Bir ürün için en fazla 999 adet talep edilebilir.');return;}list=request.add(list,id,amount,products);saveList();toast(`${p.name} talep listenize eklendi.`);}
+  function listText(){return request.text(list,products,{...requestMeta,note:$('list-note').value},new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium'}).format(new Date()));}
   function updateListLink(){$('list-whatsapp').href='tel:+902422272575';$('list-copy-text').value=listText();}
   $('copy-list').addEventListener('click',async()=>{if(!list.length)return;updateListLink();try{await navigator.clipboard.writeText(listText());toast('Talep listesi kopyalandı.');}catch{$('list-copy-field').hidden=false;$('list-copy-text').focus();$('list-copy-text').select();toast('Metni seçerek kopyalayabilirsiniz.');}});
   function updateList(){const root=$('list-items');if(!list.length){root.innerHTML='<div class="list-empty"><h3>Listeniz henüz boş.</h3><p>Ürünlerdeki + düğmesiyle ihtiyacınız olanları ekleyin.</p><button type="button" class="button primary" id="list-explore">Ürünleri keşfet →</button></div>';$('list-footer').hidden=true;$('list-copy-field').hidden=true;$('list-explore').addEventListener('click',()=>{$('list-dialog').close();$('urunler').scrollIntoView();});return;}
     $('list-footer').hidden=false;
-    root.innerHTML=list.map(row=>{const p=products.find(item=>item.id===row.id);return `<article class="list-item"><img src="assets/${p.image}" alt="" width="55" height="65"><div><h3>${p.name}</h3><small>${p.pack}</small><div class="list-item-controls"><div class="quantity"><button type="button" data-quantity="${p.id}" data-delta="-1" aria-label="${p.name} miktarını azalt">−</button><input type="number" min="1" max="999" value="${row.quantity}" data-list-input="${p.id}" aria-label="${p.name} adet"><button type="button" data-quantity="${p.id}" data-delta="1" aria-label="${p.name} miktarını artır">+</button></div><button class="remove-item" type="button" data-remove="${p.id}">Kaldır ×</button></div></div></article>`;}).join('');
+    root.innerHTML=list.map(row=>{const p=products.find(item=>item.id===row.id);return `<article class="list-item"><img src="assets/${p.image}" alt="" width="55" height="65"><div><h3>${p.name}</h3><small>${p.pack}${row.note?' · '+catalog.escapeHTML(row.note):''}</small><div class="list-item-controls"><div class="quantity"><button type="button" data-quantity="${p.id}" data-delta="-1" aria-label="${p.name} miktarını azalt">−</button><input type="number" min="1" max="999" value="${row.quantity}" data-list-input="${p.id}" aria-label="${p.name} adet"><button type="button" data-quantity="${p.id}" data-delta="1" aria-label="${p.name} miktarını artır">+</button></div><button class="remove-item" type="button" data-remove="${p.id}">Kaldır ×</button></div></div></article>`;}).join('');
     updateListLink();
   }
-  $('list-note').addEventListener('input',updateListLink);
+  $('list-note').addEventListener('input',()=>{requestMeta=request.meta({...requestMeta,note:$('list-note').value});request.saveMeta(storage(),requestMeta);updateListLink();});
   $('list-items').addEventListener('click',event=>{const remove=event.target.closest('[data-remove]');const qty=event.target.closest('[data-quantity]');if(remove){list=list.filter(row=>row.id!==remove.dataset.remove);saveList();}else if(qty){const id=qty.dataset.quantity;const row=list.find(item=>item.id===id);if(row){row.quantity=Math.max(1,Math.min(999,row.quantity+Number(qty.dataset.delta)));saveList();const replacement=$('list-items').querySelector(`[data-quantity="${id}"][data-delta="${qty.dataset.delta}"]`);replacement?.focus();}}});
   $('list-items').addEventListener('change',event=>{if(!event.target.matches('[data-list-input]'))return;const row=list.find(item=>item.id===event.target.dataset.listInput);if(row){row.quantity=Math.max(1,Math.min(999,Math.round(Number(event.target.value)||1)));saveList();}});
-  $('clear-list').addEventListener('click',()=>{list=[];$('list-note').value='';saveList();});
+  $('clear-list').addEventListener('click',()=>{list=[];requestMeta=request.meta();$('list-note').value='';request.saveMeta(storage(),requestMeta);saveList();});
   const openList=()=>{updateList();$('list-dialog').showModal();};
   ['list-trigger','catalog-list-button','mobile-list'].forEach(id=>$(id).addEventListener('click',openList));
   document.querySelectorAll('dialog').forEach(dialog=>{dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});});
-  window.addEventListener('storage',event=>{if(event.key===storageKey){list=readList();updateCount();updateList();}});
+  window.addEventListener('storage',event=>{if(event.key===storageKey){list=readList();updateCount();updateList();}if(event.key===request.metaKey){requestMeta=request.readMeta(storage());$('list-note').value=requestMeta.note;updateListLink();}});
 
   function compareButton(p){const selected=compared.includes(p.id);return `<button type="button" class="compare-toggle" data-compare="${p.id}" aria-pressed="${selected}" aria-label="${p.name} karşılaştırmaya ${selected?'eklendi, kaldır':'ekle'}"><span aria-hidden="true">${selected?'✓':'+'}</span> ${selected?'Karşılaştırmaya eklendi':'Karşılaştır'}</button>`;}
   function refreshComparison(){
